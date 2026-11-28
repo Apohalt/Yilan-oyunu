@@ -1,0 +1,2746 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Yılan Kaçışı: Ustalar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        .game-container {
+            max-width: 480px;
+            height: 100dvh;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            background: radial-gradient(circle at 50% 18%, #1e293b 0%, #090d16 100%);
+            position: relative;
+            box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
+            transition: background 0.4s ease;
+        }
+        .board-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            padding: 8px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 1;
+            min-height: 0;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 24px;
+            background: #162032;
+            box-shadow: 
+                inset 0 4px 14px rgba(0, 0, 0, 0.5),
+                0 12px 32px rgba(0, 0, 0, 0.5),
+                0 0 0 3px #334155;
+            cursor: pointer;
+            touch-action: none;
+        }
+        .btn-tactile {
+            transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s ease;
+        }
+        .btn-tactile:active {
+            transform: translateY(3px) scale(0.95);
+        }
+        .heart-lost {
+            animation: shake 0.4s ease-in-out;
+            opacity: 0.25;
+            filter: grayscale(100%);
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .modal-animate {
+            animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        .combo-glow {
+            box-shadow: 0 0 18px rgba(251, 191, 36, 0.55);
+        }
+        /* Özel ince kaydırma çubuğu */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.5);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-shell" class="game-container px-3.5 py-3 sm:py-4">
+    <!-- Üst Bilgi ve Ekonomi Çubuğu -->
+    <header class="flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-1.5">
+            <!-- Bölüm Seçici -->
+            <button id="btn-levels" class="btn-tactile flex items-center gap-2 bg-slate-800/95 hover:bg-slate-700 border-2 border-slate-600/80 rounded-2xl px-2.5 py-1.5 shadow-lg">
+                <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+                <div class="text-left">
+                    <div id="mode-label" class="text-[9px] uppercase tracking-wider text-slate-400 font-bold leading-none">Bölüm</div>
+                    <div id="level-display" class="text-sm sm:text-base font-bold text-white leading-tight">1 / 100</div>
+                </div>
+            </button>
+
+            <!-- Altın ve Yıldız Göstergesi -->
+            <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1 bg-slate-800/90 border border-amber-500/40 rounded-xl px-2 py-1.5 shadow-inner" title="Toplam Yıldız">
+                    <span class="text-xs">⭐</span>
+                    <span id="stars-display" class="text-xs sm:text-sm font-bold text-amber-300">0</span>
+                </div>
+                <div class="flex items-center gap-1 bg-slate-800/90 border border-yellow-500/40 rounded-xl px-2 py-1.5 shadow-inner" title="Altın">
+                    <span class="text-xs">🪙</span>
+                    <span id="coins-display" class="text-xs sm:text-sm font-bold text-yellow-300">0</span>
+                </div>
+            </div>
+
+            <!-- Sağ Hızlı Butonlar: Günlük, Mağaza, Rehber, Ses -->
+            <div class="flex items-center gap-1">
+                <button id="btn-daily" class="btn-tactile relative bg-gradient-to-b from-indigo-500 to-purple-700 border border-indigo-300/50 rounded-xl p-2 shadow-lg text-white" title="Günlük Bulmaca">
+                    <span class="text-sm leading-none block">📅</span>
+                    <span id="daily-dot" class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full border border-slate-900"></span>
+                </button>
+                <button id="btn-shop" class="btn-tactile bg-slate-800/95 hover:bg-slate-700 border border-slate-600/80 rounded-xl p-2 shadow-lg text-white" title="Kostüm ve Temalar">
+                    <span class="text-sm leading-none block">🎨</span>
+                </button>
+                <button id="btn-guide" class="btn-tactile bg-slate-800/95 hover:bg-slate-700 border border-slate-600/80 rounded-xl p-2 shadow-lg text-sky-300 font-bold text-xs w-8 h-8 flex items-center justify-center" title="Mekanik Rehberi">
+                    ?
+                </button>
+                <button id="btn-sound" class="btn-tactile bg-slate-800/95 hover:bg-slate-700 border border-slate-600/80 rounded-xl p-2 shadow-lg text-slate-200" aria-label="Sesi Aç/Kapat">
+                    <svg id="icon-sound-on" class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07"/>
+                    </svg>
+                    <svg id="icon-sound-off" class="w-4 h-4 text-slate-500 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Alt Durum Çubuğu: Canlar, Kalan Yılan, Kombo ve Mekanik Etiketi -->
+        <div class="flex items-center justify-between gap-2 bg-slate-900/75 border border-slate-700/70 rounded-2xl px-3 py-1.5">
+            <div id="hearts-container" class="flex items-center gap-0.5">
+                <span class="heart-icon text-base transition-all duration-300">❤️</span>
+                <span class="heart-icon text-base transition-all duration-300">❤️</span>
+                <span class="heart-icon text-base transition-all duration-300">❤️</span>
+            </div>
+
+            <div id="mechanic-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 truncate max-w-[160px]">
+                Temel Kaçış
+            </div>
+
+            <div class="flex items-center gap-2">
+                <div id="combo-badge" class="hidden text-xs font-extrabold px-2 py-0.5 rounded-lg bg-amber-500 text-slate-950 combo-glow">
+                    x2
+                </div>
+                <div class="flex items-center gap-1 text-xs font-bold text-slate-200" title="Kalan Yılan">
+                    <span>🐍</span>
+                    <span id="remaining-display" class="text-emerald-400">0</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Bilgilendirme Satırı -->
+    <div class="text-center my-0.5">
+        <p id="status-message" class="text-xs sm:text-sm text-slate-300 font-medium h-5 transition-all truncate px-2">
+            Yolu açık olan yılanlara dokun ve dışarı çıkar!
+        </p>
+    </div>
+
+    <!-- Oyun Tahtası -->
+    <main class="board-wrapper my-auto">
+        <canvas id="gameCanvas"></canvas>
+    </main>
+
+    <!-- Alt Kontrol Butonları -->
+    <footer class="grid grid-cols-3 gap-2 pt-1">
+        <button id="btn-undo" class="btn-tactile flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-slate-100 font-bold py-3 px-2.5 rounded-2xl border-b-4 border-slate-950 shadow-lg text-xs sm:text-sm">
+            <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"/>
+            </svg>
+            <span>Geri Al</span>
+        </button>
+
+        <button id="btn-restart" class="btn-tactile flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold py-3 px-2.5 rounded-2xl border-b-4 border-slate-950 shadow-lg text-xs sm:text-sm">
+            <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            <span>Sıfırla</span>
+        </button>
+
+        <button id="btn-hint" class="btn-tactile flex items-center justify-center gap-1.5 bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold py-3 px-2.5 rounded-2xl border-b-4 border-amber-700 shadow-lg text-xs sm:text-sm">
+            <svg class="w-4 h-4 text-slate-900 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2a7 7 0 00-4 12.74V17a1 1 0 001 1h6a1 1 0 001-1v-2.26A7 7 0 0012 2zm-2 18a1 1 0 001 1h2a1 1 0 001-1v-1h-4v1z"/>
+            </svg>
+            <span>İpucu</span>
+        </button>
+    </footer>
+
+    <!-- Bölüm Sonu / Kazanma / Kaybetme Modalı -->
+    <div id="overlay-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="modal-animate bg-slate-800 border-2 border-slate-600 rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl">
+            <div id="modal-emoji" class="text-5xl mb-2">🎉</div>
+            <h2 id="modal-title" class="text-2xl font-bold text-white mb-1">Bölüm Tamamlandı!</h2>
+            <div id="modal-stars" class="flex justify-center gap-2 text-3xl my-2 hidden">
+                <span>⭐</span><span>⭐</span><span>⭐</span>
+            </div>
+            <div id="modal-reward" class="inline-flex items-center gap-1.5 bg-slate-900/90 border border-yellow-500/40 rounded-full px-3.5 py-1 text-sm font-bold text-yellow-300 mb-3 hidden">
+                <span>+25</span> <span>🪙</span>
+            </div>
+            <p id="modal-desc" class="text-slate-300 text-sm mb-5">Tüm yılanları başarıyla dışarı çıkardın!</p>
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-modal-primary" class="btn-tactile w-full py-3.5 px-5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 font-bold text-lg border-b-4 border-emerald-800 shadow-lg">
+                    Sonraki Bölüm
+                </button>
+                <button id="btn-modal-secondary" class="btn-tactile w-full py-3 px-5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-sm border-b-4 border-slate-900">
+                    Bölüm Listesi
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 100 Bölüm Seçici Modalı -->
+    <div id="levels-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="modal-animate bg-slate-800 border-2 border-slate-600 rounded-3xl p-5 max-w-sm w-full shadow-2xl flex flex-col max-h-[84dvh]">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h2 class="text-xl font-bold text-white leading-tight">Bölümler (1 - 100)</h2>
+                    <p id="progress-summary" class="text-xs text-emerald-400 font-medium">Tamamlanan: 0 / 100 • ⭐ 0</p>
+                </div>
+                <button id="btn-close-levels" class="p-2 rounded-xl bg-slate-700 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="level-tabs" class="grid grid-cols-5 gap-1.5 mb-3"></div>
+            <div id="levels-grid" class="grid grid-cols-4 gap-2 overflow-y-auto pr-1 py-1"></div>
+        </div>
+    </div>
+
+    <!-- Kostüm ve Tema Mağazası Modalı -->
+    <div id="shop-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="modal-animate bg-slate-800 border-2 border-slate-600 rounded-3xl p-5 max-w-sm w-full shadow-2xl flex flex-col max-h-[84dvh]">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🎨</span>
+                    <div>
+                        <h2 class="text-lg font-bold text-white leading-tight">Atölye & Temalar</h2>
+                        <p class="text-xs text-yellow-300 font-bold">Bakiye: <span id="shop-coins">0</span> 🪙</p>
+                    </div>
+                </div>
+                <button id="btn-close-shop" class="p-2 rounded-xl bg-slate-700 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="overflow-y-auto pr-1 space-y-4">
+                <div>
+                    <h3 class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">Yılan Kostümleri</h3>
+                    <div id="skins-list" class="space-y-2"></div>
+                </div>
+                <div>
+                    <h3 class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-2">Tahta Temaları</h3>
+                    <div id="themes-list" class="space-y-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mekanik Rehberi Modalı -->
+    <div id="guide-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="modal-animate bg-slate-800 border-2 border-slate-600 rounded-3xl p-5 max-w-sm w-full shadow-2xl flex flex-col max-h-[84dvh]">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <span>📘</span> <span>Ustalar Rehberi</span>
+                </h2>
+                <button id="btn-close-guide" class="p-2 rounded-xl bg-slate-700 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="overflow-y-auto pr-1 space-y-2.5 text-xs text-slate-200">
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-emerald-400 text-sm mb-0.5">🐍 Normal & ↔️ Çift Başlı Yılan</div>
+                    <p>Çift başlı yılanın iki ucunda da ok vardır. Dokunduğunda yolu açık olan uçtan çıkar; ikisi de açıksa dokunduğun uca yakın olanı seçer.</p>
+                </div>
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-amber-300 text-sm mb-0.5">🔒 Kilitli (Sayılı) Yılan</div>
+                    <p>Üzerindeki sayı kadar başka yılan tahtadan çıkmadan hareket edemez. Dokunmak can götürmez.</p>
+                </div>
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-fuchsia-300 text-sm mb-0.5">🔄 Bukalemun Yılan</div>
+                    <p>Tahtadan her yılan çıktığında baş yönü saat yönünde bir sonraki açık yöne döner.</p>
+                </div>
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-slate-300 text-sm mb-0.5">🪨 Taş (Zırhlı) Yılan</div>
+                    <p>Dışarı çıkamayan sabit bir kaya engelidir. Diğer yılanların önünü kapatır.</p>
+                </div>
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-rose-400 text-sm mb-0.5">💣 Bomba Yılanı</div>
+                    <p>Üzerindeki hamle sayacı 0'a inmeden bu yılanı tahtadan çıkarmazsan patlar ve bölüm kaybedilir!</p>
+                </div>
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-sky-300 text-sm mb-0.5">↪️ Yön Okları, 🔑 Anahtar-Kapı, ❄️ Buz & 🌀 Portallar</div>
+                    <p>Yön okları yılanı 90° döndürür. Anahtar karesinden geçmek kilitli bariyeri açar. Buz hızlandırır. Portallar yılanı eş deliğe ışınlar!</p>
+                </div>
+                <div class="bg-slate-900/80 p-2.5 rounded-2xl border border-slate-700/70">
+                    <div class="font-bold text-indigo-300 text-sm mb-0.5">🌫️ Sisli Tahta</div>
+                    <p>İleri bölümlerde sis sadece yılanların kafasını gösterir; yakındaki bir yılan çıkınca etrafındaki sis dağılır.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * YILAN KAÇIŞI: USTALAR
+ * Saf Deterministik Simülasyon Motoru + BFS/DFS Çözücü + 100 Bölüm + Günlük Bulmaca
+ */
+
+// --- WEB AUDIO SES SENTEZLEYİCİ ---
+class SoundManager {
+    constructor() {
+        this.enabled = true;
+        this.ctx = null;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    playTone(type, f1, f2, duration, vol = 0.2, delay = 0) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, now);
+        if (f2) osc.frequency.exponentialRampToValueAtTime(f2, now + duration);
+
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration + 0.01);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+    }
+
+    playPop() { this.playTone('sine', 340, 720, 0.08, 0.22); }
+    playSlither(fast = false) { this.playTone('triangle', fast ? 360 : 240, fast ? 880 : 600, fast ? 0.16 : 0.22, 0.2); }
+    playBump() { this.playTone('sawtooth', 155, 70, 0.18, 0.26); }
+    playLock() { this.playTone('square', 220, 180, 0.09, 0.14); }
+    playUnlock() {
+        this.playTone('sine', 440, 660, 0.1, 0.18, 0);
+        this.playTone('sine', 660, 880, 0.14, 0.18, 0.08);
+    }
+    playPortal() {
+        this.playTone('sine', 280, 840, 0.16, 0.18, 0);
+        this.playTone('triangle', 840, 420, 0.16, 0.16, 0.07);
+    }
+    playTurn() { this.playTone('sine', 520, 640, 0.07, 0.15); }
+    playHint() {
+        this.playTone('sine', 523.25, null, 0.16, 0.18, 0);
+        this.playTone('sine', 659.25, null, 0.18, 0.18, 0.09);
+    }
+    playUndo() { this.playTone('sine', 480, 250, 0.11, 0.18); }
+    playWin() {
+        [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+            this.playTone('triangle', f, null, 0.32, 0.2, i * 0.085);
+        });
+    }
+    playLose() {
+        [320, 270, 220, 160].forEach((f, i) => {
+            this.playTone('sawtooth', f, null, 0.24, 0.16, i * 0.11);
+        });
+    }
+}
+
+const sound = new SoundManager();
+
+// --- KOSTÜMLER VE TEMALAR ---
+const SNAKE_SKINS = [
+    {
+        id: 'classic',
+        name: 'Klasik Zümrüt',
+        desc: 'Canlı ve parlak doğa renkleri',
+        price: 0,
+        icon: '🐍',
+        palettes: [
+            { body: '#10b981', dark: '#047857', light: '#6ee7b7' },
+            { body: '#f43f5e', dark: '#be123c', light: '#fda4af' },
+            { body: '#3b82f6', dark: '#1d4ed8', light: '#93c5fd' },
+            { body: '#f59e0b', dark: '#b45309', light: '#fcd34d' },
+            { body: '#a855f7', dark: '#7e22ce', light: '#d8b4fe' },
+            { body: '#06b6d4', dark: '#0e7490', light: '#67e8f9' },
+            { body: '#ec4899', dark: '#be185d', light: '#f9a8d4' },
+            { body: '#84cc16', dark: '#4d7c0f', light: '#bef264' }
+        ]
+    },
+    {
+        id: 'cyber',
+        name: 'Neon Siber',
+        desc: 'Parlayan yüksek voltajlı neonlar',
+        price: 120,
+        icon: '⚡',
+        glow: true,
+        palettes: [
+            { body: '#00f5d4', dark: '#008b74', light: '#ffffff' },
+            { body: '#ff007f', dark: '#99004c', light: '#ffcce5' },
+            { body: '#00bbf9', dark: '#006494', light: '#ccf2ff' },
+            { body: '#fee440', dark: '#9e8b00', light: '#fff9cc' },
+            { body: '#9b5de5', dark: '#54238c', light: '#e6d4ff' },
+            { body: '#ff5400', dark: '#993200', light: '#ffd6c2' }
+        ]
+    },
+    {
+        id: 'dragon',
+        name: 'Ateş Ejderhası',
+        desc: 'Kızıl lav ve kor pulları',
+        price: 250,
+        icon: '🐉',
+        palettes: [
+            { body: '#ef4444', dark: '#7f1d1d', light: '#fef08a' },
+            { body: '#f97316', dark: '#7c2d12', light: '#fed7aa' },
+            { body: '#eab308', dark: '#713f12', light: '#fef9c3' },
+            { body: '#dc2626', dark: '#450a0a', light: '#fca5a5' },
+            { body: '#d97706', dark: '#78350f', light: '#fde68a' }
+        ]
+    },
+    {
+        id: 'royal',
+        name: 'Altın Kral',
+        desc: 'Saf altın ve kraliyet mücevherleri',
+        price: 450,
+        icon: '👑',
+        palettes: [
+            { body: '#fbbf24', dark: '#92400e', light: '#ffffff' },
+            { body: '#38bdf8', dark: '#075985', light: '#e0f2fe' },
+            { body: '#34d399', dark: '#065f46', light: '#d1fae5' },
+            { body: '#f472b6', dark: '#9d174d', light: '#fce7f3' },
+            { body: '#c084fc', dark: '#581c87', light: '#f3e8ff' }
+        ]
+    },
+    {
+        id: 'ghost',
+        name: 'Hayalet Ruh',
+        desc: 'Yarı saydam mistik ruhlar',
+        price: 650,
+        icon: '👻',
+        alpha: 0.78,
+        palettes: [
+            { body: '#cbd5e1', dark: '#475569', light: '#ffffff' },
+            { body: '#7dd3fc', dark: '#0369a1', light: '#f0f9ff' },
+            { body: '#c4b5fd', dark: '#5b21b6', light: '#f5f3ff' },
+            { body: '#5eead4', dark: '#115e59', light: '#f0fdfa' }
+        ]
+    }
+];
+
+const BOARD_THEMES = [
+    {
+        id: 'night',
+        name: 'Koyu Gece',
+        price: 0,
+        icon: '🌌',
+        bgGradient: 'radial-gradient(circle at 50% 18%, #1e293b 0%, #090d16 100%)',
+        boardBg: '#162032',
+        cellBg: '#0f172a',
+        cellBorder: 'rgba(51, 65, 85, 0.5)'
+    },
+    {
+        id: 'forest',
+        name: 'Zümrüt Orman',
+        price: 150,
+        icon: '🌿',
+        bgGradient: 'radial-gradient(circle at 50% 18%, #143628 0%, #071710 100%)',
+        boardBg: '#112a20',
+        cellBg: '#091c15',
+        cellBorder: 'rgba(52, 211, 153, 0.22)'
+    },
+    {
+        id: 'space',
+        name: 'Uzay Boşluğu',
+        price: 300,
+        icon: '🪐',
+        bgGradient: 'radial-gradient(circle at 50% 18%, #261844 0%, #090514 100%)',
+        boardBg: '#1c1236',
+        cellBg: '#110a24',
+        cellBorder: 'rgba(168, 85, 247, 0.25)'
+    },
+    {
+        id: 'temple',
+        name: 'Antik Tapınak',
+        price: 500,
+        icon: '🏛️',
+        bgGradient: 'radial-gradient(circle at 50% 18%, #3b2b1a 0%, #140e08 100%)',
+        boardBg: '#2b1f14',
+        cellBg: '#1c130b',
+        cellBorder: 'rgba(245, 158, 11, 0.25)'
+    }
+];
+
+// --- YÖN SABİTLERİ VE YARDIMCILAR ---
+const DIRS = [
+    { name: 'UP',    dx: 0,  dy: -1 },
+    { name: 'RIGHT', dx: 1,  dy: 0  },
+    { name: 'DOWN',  dx: 0,  dy: 1  },
+    { name: 'LEFT',  dx: -1, dy: 0  }
+];
+
+function getDirObj(name) {
+    return DIRS.find(d => d.name === name) || DIRS[0];
+}
+
+function getClockwiseDir(name) {
+    const idx = DIRS.findIndex(d => d.name === name);
+    return DIRS[(idx + 1) % 4].name;
+}
+
+/**
+ * Bukalemun yılanın başı döndüğünde kendi boynuna (cells[1]) çarpmayacak
+ * sıradaki saat yönü yönünü hesaplar.
+ */
+function getNextChameleonDir(snake) {
+    const head = snake.cells[0];
+    const neck = snake.cells[1];
+    let candidate = snake.dir;
+    for (let i = 0; i < 4; i++) {
+        candidate = getClockwiseDir(candidate);
+        const d = getDirObj(candidate);
+        if (!neck || (head.x + d.dx !== neck.x || head.y + d.dy !== neck.y)) {
+            return candidate;
+        }
+    }
+    return snake.dir;
+}
+
+/**
+ * SAF DETERMİNİSTİK SİMÜLASYON MOTORU: simulateMove(state, snakeId, clickCell)
+ * Hem oyun içi hareket/animasyon hem ipucu sistemi hem de BFS/DFS çözücü
+ * BİREBİR bu fonksiyonu kullanır!
+ *
+ * state formatı:
+ * {
+ *   size: number,
+ *   snakes: Array<{ id, type, dir, tailDir?, cells, lockCount?, bombCount?, exited }>,
+ *   tiles: Array<{ type: 'ARROW'|'KEY'|'GATE'|'ICE'|'PORTAL', x, y, dir?, pairId?, portalId?, opened? }>,
+ *   fogCells: Set<string> ("x,y")
+ * }
+ */
+function simulateMove(state, snakeId, clickCell = null) {
+    const snake = state.snakes.find(s => s.id === snakeId && !s.exited);
+    if (!snake) {
+        return { valid: false, reason: 'NOT_FOUND' };
+    }
+
+    // 1. Taş (Zırhlı) Yılan: Hareket edemez, can eksiltmez
+    if (snake.type === 'STONE') {
+        return { valid: false, reason: 'STONE', loseHeart: false };
+    }
+
+    // 2. Kilitli Yılan: lockCount > 0 ise hareket edemez, can eksiltmez
+    if (snake.type === 'LOCKED' && (snake.lockCount || 0) > 0) {
+        return { valid: false, reason: 'LOCKED', loseHeart: false };
+    }
+
+    // Tahtadaki aktif yılanların hücre haritası (kendisi hariç)
+    const occupied = new Set();
+    for (const other of state.snakes) {
+        if (other.exited || other.id === snake.id) continue;
+        for (const c of other.cells) {
+            occupied.add(`${c.x},${c.y}`);
+        }
+    }
+
+    // Kapalı bariyerlerin haritası
+    const closedGates = new Map();
+    for (const t of state.tiles) {
+        if (t.type === 'GATE' && !t.opened) {
+            closedGates.set(`${t.x},${t.y}`, t);
+        }
+    }
+
+    // Tek bir uçtan (baş veya çift başlıda kuyruk ucu) çıkış simülasyonu
+    const traceFromEnd = (useTailEnd) => {
+        const orderedCells = useTailEnd ? [...snake.cells].reverse() : [...snake.cells];
+        const startHead = orderedCells[0];
+        let curX = startHead.x;
+        let curY = startHead.y;
+        let curDir = useTailEnd ? snake.tailDir : snake.dir;
+
+        const pathCells = []; // Adım adım izlenecek koordinatlar {x, y, teleported?, ice?, turned?}
+        const triggeredKeys = new Set();
+        const openedGatesTemp = new Set();
+        const visitedStates = new Set(); // Sonsuz döngü koruması
+        let hitIce = false;
+        let usedPortal = false;
+        let turnedCount = 0;
+
+        while (true) {
+            const stateKey = `${curX},${curY},${curDir}`;
+            if (visitedStates.has(stateKey)) {
+                // Sonsuz döngüye girdi -> çarpışma say
+                return {
+                    clear: false,
+                    useTailEnd,
+                    orderedCells,
+                    pathCells,
+                    hitIce,
+                    usedPortal,
+                    turnedCount
+                };
+            }
+            visitedStates.add(stateKey);
+
+            const d = getDirObj(curDir);
+            const nextX = curX + d.dx;
+            const nextY = curY + d.dy;
+
+            // Tahta sınırından dışarı çıktıysa BAŞARILI ÇIKIŞ!
+            if (nextX < 0 || nextX >= state.size || nextY < 0 || nextY >= state.size) {
+                return {
+                    clear: true,
+                    useTailEnd,
+                    orderedCells,
+                    pathCells,
+                    triggeredKeys: Array.from(triggeredKeys),
+                    hitIce,
+                    usedPortal,
+                    turnedCount
+                };
+            }
+
+            const posKey = `${nextX},${nextY}`;
+
+            // Başka bir yılana çarpma kontrolü
+            if (occupied.has(posKey)) {
+                return {
+                    clear: false,
+                    useTailEnd,
+                    orderedCells,
+                    pathCells,
+                    hitIce,
+                    usedPortal,
+                    turnedCount
+                };
+            }
+
+            // Kapalı bariyer (kapı) kontrolü
+            const gate = closedGates.get(posKey);
+            if (gate && !openedGatesTemp.has(gate.pairId)) {
+                return {
+                    clear: false,
+                    useTailEnd,
+                    orderedCells,
+                    pathCells,
+                    hitIce,
+                    usedPortal,
+                    turnedCount
+                };
+            }
+
+            // Bu kareye güvenle ilerledi
+            curX = nextX;
+            curY = nextY;
+
+            const stepInfo = { x: curX, y: curY, teleported: false, ice: false, turned: false };
+
+            // Zemin karesi etkileşimleri
+            const tile = state.tiles.find(t => t.x === curX && t.y === curY);
+            if (tile) {
+                if (tile.type === 'ARROW') {
+                    curDir = tile.dir;
+                    stepInfo.turned = true;
+                    turnedCount++;
+                } else if (tile.type === 'KEY') {
+                    triggeredKeys.add(tile.pairId);
+                    openedGatesTemp.add(tile.pairId);
+                } else if (tile.type === 'ICE') {
+                    stepInfo.ice = true;
+                    hitIce = true;
+                } else if (tile.type === 'PORTAL') {
+                    const partner = state.tiles.find(
+                        t => t.type === 'PORTAL' && t.portalId === tile.portalId && (t.x !== curX || t.y !== curY)
+                    );
+                    if (partner) {
+                        pathCells.push(stepInfo);
+                        curX = partner.x;
+                        curY = partner.y;
+                        usedPortal = true;
+                        pathCells.push({ x: curX, y: curY, teleported: true, ice: false, turned: false });
+                        continue;
+                    }
+                }
+            }
+
+            pathCells.push(stepInfo);
+        }
+    };
+
+    // Normal veya Tek Uçlu Yılanlar
+    if (snake.type !== 'DOUBLE') {
+        const res = traceFromEnd(false);
+        return {
+            valid: true,
+            clear: res.clear,
+            loseHeart: !res.clear,
+            ...res
+        };
+    }
+
+    // ÇİFT BAŞLI YILAN: İki ucu da simüle et
+    const headRes = traceFromEnd(false);
+    const tailRes = traceFromEnd(true);
+
+    // Tıklanan hücre hangi uca daha yakın?
+    let preferTail = false;
+    if (clickCell) {
+        const h = snake.cells[0];
+        const t = snake.cells[snake.cells.length - 1];
+        const distH = Math.abs(clickCell.x - h.x) + Math.abs(clickCell.y - h.y);
+        const distT = Math.abs(clickCell.x - t.x) + Math.abs(clickCell.y - t.y);
+        if (distT < distH) preferTail = true;
+    }
+
+    let chosen;
+    if (headRes.clear && tailRes.clear) {
+        chosen = preferTail ? tailRes : headRes;
+    } else if (headRes.clear) {
+        chosen = headRes;
+    } else if (tailRes.clear) {
+        chosen = tailRes;
+    } else {
+        chosen = preferTail ? tailRes : headRes;
+    }
+
+    return {
+        valid: true,
+        clear: chosen.clear,
+        loseHeart: !chosen.clear,
+        ...chosen
+    };
+}
+
+/**
+ * Bir geçerli çıkış hamlesinden sonra oyun durumunu (state) ilerleten saf fonksiyon.
+ * Hem çözücü hem oyun motoru kullanır.
+ */
+function applyExitStep(state, snakeId, simResult) {
+    const nextState = {
+        size: state.size,
+        snakes: state.snakes.map(s => ({
+            ...s,
+            cells: s.cells.map(c => ({ ...c }))
+        })),
+        tiles: state.tiles.map(t => ({ ...t })),
+        fogCells: new Set(state.fogCells)
+    };
+
+    const exitedSnake = nextState.snakes.find(s => s.id === snakeId);
+    if (!exitedSnake) return { nextState, bombExploded: false };
+
+    exitedSnake.exited = true;
+
+    // 1. Tetiklenen anahtarların bariyerlerini aç
+    if (simResult.triggeredKeys && simResult.triggeredKeys.length > 0) {
+        for (const t of nextState.tiles) {
+            if (t.type === 'GATE' && simResult.triggeredKeys.includes(t.pairId)) {
+                t.opened = true;
+            }
+        }
+    }
+
+    // 2. Sisli tahtada çıkan yılanın etrafındaki 1 karelik sisi temizle
+    if (nextState.fogCells.size > 0) {
+        for (const c of exitedSnake.cells) {
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    nextState.fogCells.delete(`${c.x + dx},${c.y + dy}`);
+                }
+            }
+        }
+    }
+
+    // 3. Diğer aktif yılanların pasif mekaniklerini güncelle
+    let bombExploded = false;
+    for (const s of nextState.snakes) {
+        if (s.exited) continue;
+
+        if (s.type === 'LOCKED' && s.lockCount > 0) {
+            s.lockCount -= 1;
+        } else if (s.type === 'CHAMELEON') {
+            s.dir = getNextChameleonDir(s);
+        } else if (s.type === 'BOMB') {
+            s.bombCount -= 1;
+            if (s.bombCount <= 0) {
+                bombExploded = true;
+            }
+        }
+    }
+
+    return { nextState, bombExploded };
+}
+
+/**
+ * GERÇEK BFS/DFS DURUM UZAYI ÇÖZÜCÜSÜ (State-Space Solver)
+ * Bukalemun dönüşleri, anahtar-kapı açılışları, kilit sayaçları ve bomba süreleri dahil
+ * bir bölümün başlangıçtan sona kadar %100 çözülebilir olduğunu doğrular.
+ */
+function solveLevel(levelData, maxNodes = 2500) {
+    const initialState = {
+        size: levelData.size,
+        snakes: levelData.snakes.map(s => ({
+            id: s.id,
+            type: s.type,
+            dir: s.dir,
+            tailDir: s.tailDir || null,
+            cells: s.cells.map(c => ({ ...c })),
+            lockCount: s.lockCount || 0,
+            bombCount: s.bombCount || 0,
+            exited: false
+        })),
+        tiles: (levelData.tiles || []).map(t => ({ ...t, opened: false })),
+        fogCells: new Set()
+    };
+
+    const serialize = (st) => {
+        const sPart = st.snakes
+            .map(s => (s.exited ? '1' : `0:${s.dir}:${s.lockCount || 0}:${s.bombCount || 0}`))
+            .join('|');
+        const gPart = st.tiles
+            .filter(t => t.type === 'GATE')
+            .map(t => (t.opened ? '1' : '0'))
+            .join('');
+        return `${sPart}#${gPart}`;
+    };
+
+    const isGoal = (st) => st.snakes.every(s => s.exited || s.type === 'STONE');
+
+    const visited = new Set();
+    let nodes = 0;
+
+    function dfs(st) {
+        if (isGoal(st)) return [];
+        if (++nodes > maxNodes) return null;
+
+        const key = serialize(st);
+        if (visited.has(key)) return null;
+        visited.add(key);
+
+        // Mevcut durumda yolu açık olan tüm aday hamleleri topla
+        const moves = [];
+        for (const s of st.snakes) {
+            if (s.exited || s.type === 'STONE') continue;
+            if (s.type === 'LOCKED' && s.lockCount > 0) continue;
+
+            // Çift başlıysa her iki ucu da dene
+            const ends = s.type === 'DOUBLE'
+                ? [s.cells[0], s.cells[s.cells.length - 1]]
+                : [null];
+
+            for (const clickCell of ends) {
+                const sim = simulateMove(st, s.id, clickCell);
+                if (sim.valid && sim.clear) {
+                    moves.push({ snakeId: s.id, clickCell, sim });
+                    if (s.type !== 'DOUBLE') break;
+                }
+            }
+        }
+
+        // Bomba yılanları varsa aciliyete göre önceliklendir
+        moves.sort((a, b) => {
+            const sa = st.snakes.find(x => x.id === a.snakeId);
+            const sb = st.snakes.find(x => x.id === b.snakeId);
+            const pa = sa.type === 'BOMB' ? sa.bombCount : 99;
+            const pb = sb.type === 'BOMB' ? sb.bombCount : 99;
+            return pa - pb;
+        });
+
+        for (const m of moves) {
+            const { nextState, bombExploded } = applyExitStep(st, m.snakeId, m.sim);
+            if (bombExploded) continue;
+            const subPlan = dfs(nextState);
+            if (subPlan !== null) {
+                return [{ snakeId: m.snakeId, clickCell: m.clickCell }, ...subPlan];
+            }
+        }
+
+        return null;
+    }
+
+    return dfs(initialState);
+}
+
+// --- DETERMİNİSTİK PRNG ---
+function createPRNG(seed) {
+    let a = seed >>> 0;
+    return function() {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/**
+ * Tek bir bölüm üreten ve çözücü ile doğrulayan fonksiyon.
+ */
+function buildVerifiedPuzzle(levelNumber, baseSeed) {
+    // Bölüm aralığına göre tema ve mekanik konfigürasyonu
+    let size = 4;
+    let targetSnakes = 4;
+    let maxLen = 3;
+    let modeName = 'Temel Kaçış';
+    let allowedMechanics = [];
+
+    if (levelNumber <= 10) {
+        size = 4;
+        targetSnakes = levelNumber <= 4 ? 3 : 4;
+        maxLen = 3;
+        modeName = 'Temel Kaçış';
+    } else if (levelNumber <= 20) {
+        size = 5;
+        targetSnakes = 5;
+        maxLen = 4;
+        modeName = '↔️ Çift Başlılar';
+        allowedMechanics = ['DOUBLE'];
+    } else if (levelNumber <= 30) {
+        size = 5;
+        targetSnakes = 6;
+        maxLen = 4;
+        modeName = '🔒 Kilitli Yılanlar';
+        allowedMechanics = ['LOCKED', 'DOUBLE'];
+    } else if (levelNumber <= 40) {
+        size = 6;
+        targetSnakes = 6;
+        maxLen = 4;
+        modeName = '↪️ Oklar & ❄️ Buz';
+        allowedMechanics = ['ARROW', 'ICE'];
+    } else if (levelNumber <= 50) {
+        size = 6;
+        targetSnakes = 7;
+        maxLen = 4;
+        modeName = '🔑 Anahtar & Kapı';
+        allowedMechanics = ['KEY_GATE', 'LOCKED'];
+    } else if (levelNumber <= 60) {
+        size = 6;
+        targetSnakes = 7;
+        maxLen = 4;
+        modeName = '🔄 Bukalemun & 🪨 Taş';
+        allowedMechanics = ['CHAMELEON', 'STONE'];
+    } else if (levelNumber <= 70) {
+        size = 7;
+        targetSnakes = 8;
+        maxLen = 5;
+        modeName = '🌀 Portallar';
+        allowedMechanics = ['PORTAL', 'ICE'];
+    } else if (levelNumber <= 80) {
+        size = 7;
+        targetSnakes = 8;
+        maxLen = 5;
+        modeName = '💣 Bomba Sayacı';
+        allowedMechanics = ['BOMB', 'LOCKED'];
+    } else if (levelNumber <= 90) {
+        size = 7;
+        targetSnakes = 9;
+        maxLen = 5;
+        modeName = '🌫️ Sisli Tahta';
+        allowedMechanics = ['FOG', 'DOUBLE', 'ARROW'];
+    } else if (levelNumber <= 100) {
+        size = 8;
+        targetSnakes = 10;
+        maxLen = 5;
+        modeName = '👑 Büyük Usta Karması';
+        allowedMechanics = ['DOUBLE', 'LOCKED', 'ARROW', 'KEY_GATE', 'CHAMELEON', 'PORTAL', 'BOMB', 'ICE'];
+    } else {
+        // Günlük Bulmaca (levelNumber === 999)
+        size = 8;
+        targetSnakes = 11;
+        maxLen = 5;
+        modeName = '📅 Günlük Usta Bulmacası';
+        allowedMechanics = ['DOUBLE', 'LOCKED', 'ARROW', 'KEY_GATE', 'CHAMELEON', 'PORTAL', 'BOMB', 'ICE'];
+    }
+
+    // Çözücüden geçene kadar tohum artırarak üret
+    for (let attempt = 0; attempt < 180; attempt++) {
+        const rng = createPRNG(baseSeed + attempt * 99991);
+        const grid = Array.from({ length: size }, () => Array(size).fill(-1));
+        const tileOccupied = new Set();
+        const tiles = [];
+        const snakes = [];
+
+        // Yardımcı: Boş bir hücre seç
+        const pickFreeCell = (margin = 0) => {
+            const free = [];
+            for (let y = margin; y < size - margin; y++) {
+                for (let x = margin; x < size - margin; x++) {
+                    if (grid[y][x] === -1 && !tileOccupied.has(`${x},${y}`)) {
+                        free.push({ x, y });
+                    }
+                }
+            }
+            if (free.length === 0) return null;
+            return free[Math.floor(rng() * free.length)];
+        };
+
+        // 1. Zemin Karelerini Yerleştir
+        if (allowedMechanics.includes('ARROW')) {
+            const count = size >= 7 ? 2 : 1;
+            for (let i = 0; i < count; i++) {
+                const c = pickFreeCell(1);
+                if (c) {
+                    const dir = DIRS[Math.floor(rng() * 4)].name;
+                    tiles.push({ type: 'ARROW', x: c.x, y: c.y, dir });
+                    tileOccupied.add(`${c.x},${c.y}`);
+                }
+            }
+        }
+
+        if (allowedMechanics.includes('ICE')) {
+            const count = 2;
+            for (let i = 0; i < count; i++) {
+                const c = pickFreeCell(0);
+                if (c) {
+                    tiles.push({ type: 'ICE', x: c.x, y: c.y });
+                    tileOccupied.add(`${c.x},${c.y}`);
+                }
+            }
+        }
+
+        if (allowedMechanics.includes('KEY_GATE')) {
+            const kCell = pickFreeCell(0);
+            const gCell = pickFreeCell(1);
+            if (kCell && gCell) {
+                tiles.push({ type: 'KEY', x: kCell.x, y: kCell.y, pairId: 1 });
+                tiles.push({ type: 'GATE', x: gCell.x, y: gCell.y, pairId: 1 });
+                tileOccupied.add(`${kCell.x},${kCell.y}`);
+                tileOccupied.add(`${gCell.x},${gCell.y}`);
+            }
+        }
+
+        if (allowedMechanics.includes('PORTAL')) {
+            const p1 = pickFreeCell(1);
+            const p2 = pickFreeCell(1);
+            if (p1 && p2) {
+                tiles.push({ type: 'PORTAL', x: p1.x, y: p1.y, portalId: 1 });
+                tiles.push({ type: 'PORTAL', x: p2.x, y: p2.y, portalId: 1 });
+                tileOccupied.add(`${p1.x},${p1.y}`);
+                tileOccupied.add(`${p2.x},${p2.y}`);
+            }
+        }
+
+        // 2. Yılanları Yerleştir (Ters inşa mantığı + çeşitlilik)
+        for (let sIdx = 0; sIdx < targetSnakes; sIdx++) {
+            const candidates = [];
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    if (grid[y][x] !== -1 || tileOccupied.has(`${x},${y}`)) continue;
+                    for (const d of DIRS) {
+                        candidates.push({ x, y, dir: d });
+                    }
+                }
+            }
+
+            // Karıştır
+            for (let i = candidates.length - 1; i > 0; i--) {
+                const j = Math.floor(rng() * (i + 1));
+                [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+            }
+
+            for (const cand of candidates) {
+                const { x: hx, y: hy, dir } = cand;
+                const nx = hx - dir.dx;
+                const ny = hy - dir.dy;
+
+                if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+                if (grid[ny][nx] !== -1 || tileOccupied.has(`${nx},${ny}`)) continue;
+
+                // Gövdeyi uzat (zemin karelerinin üzerine yılan başlangıçta koymuyoruz ki net görünsün)
+                const desiredLen = 2 + Math.floor(rng() * (maxLen - 1));
+                const cells = [{ x: hx, y: hy }, { x: nx, y: ny }];
+                const localSet = new Set([`${hx},${hy}`, `${nx},${ny}`]);
+
+                while (cells.length < desiredLen) {
+                    const tail = cells[cells.length - 1];
+                    const neighbors = DIRS
+                        .map(d => ({ x: tail.x + d.dx, y: tail.y + d.dy }))
+                        .filter(p =>
+                            p.x >= 0 && p.x < size &&
+                            p.y >= 0 && p.y < size &&
+                            grid[p.y][p.x] === -1 &&
+                            !tileOccupied.has(`${p.x},${p.y}`) &&
+                            !localSet.has(`${p.x},${p.y}`)
+                        );
+                    if (neighbors.length === 0) break;
+                    const pick = neighbors[Math.floor(rng() * neighbors.length)];
+                    cells.push(pick);
+                    localSet.add(`${pick.x},${pick.y}`);
+                }
+
+                // Yılan türünü belirle
+                let sType = 'NORMAL';
+                let tailDir = null;
+                let lockCount = 0;
+                let bombCount = 0;
+
+                if (allowedMechanics.includes('STONE') && sIdx === 0 && rng() < 0.75) {
+                    sType = 'STONE';
+                } else if (allowedMechanics.includes('DOUBLE') && sIdx % 3 === 1 && cells.length >= 2) {
+                    // Kuyruk yönünü hesapla (son segmentten sondan bir öncekine ters yön)
+                    const tLast = cells[cells.length - 1];
+                    const tPrev = cells[cells.length - 2];
+                    const tdx = tLast.x - tPrev.x;
+                    const tdy = tLast.y - tPrev.y;
+                    const foundTailDir = DIRS.find(d => d.dx === tdx && d.dy === tdy);
+                    if (foundTailDir) {
+                        sType = 'DOUBLE';
+                        tailDir = foundTailDir.name;
+                    }
+                } else if (allowedMechanics.includes('LOCKED') && sIdx >= 2 && sIdx % 3 === 2) {
+                    sType = 'LOCKED';
+                    lockCount = Math.min(3, 1 + Math.floor(rng() * 2));
+                } else if (allowedMechanics.includes('CHAMELEON') && sIdx >= 1 && sIdx % 3 === 0) {
+                    sType = 'CHAMELEON';
+                } else if (allowedMechanics.includes('BOMB') && sIdx >= 1 && sIdx % 4 === 1) {
+                    sType = 'BOMB';
+                    bombCount = Math.min(targetSnakes, 3 + Math.floor(rng() * 3));
+                }
+
+                for (const c of cells) {
+                    grid[c.y][c.x] = sIdx;
+                }
+
+                snakes.push({
+                    id: sIdx + 1,
+                    type: sType,
+                    dir: dir.name,
+                    tailDir,
+                    cells,
+                    lockCount,
+                    bombCount
+                });
+                break;
+            }
+        }
+
+        const movableCount = snakes.filter(s => s.type !== 'STONE').length;
+        if (movableCount < Math.max(3, targetSnakes - 3)) continue;
+
+        // Sisli tahta hücrelerini belirle
+        const fogCells = [];
+        if (allowedMechanics.includes('FOG')) {
+            const headSet = new Set(snakes.map(s => `${s.cells[0].x},${s.cells[0].y}`));
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    if (!headSet.has(`${x},${y}`) && rng() < 0.58) {
+                        fogCells.push(`${x},${y}`);
+                    }
+                }
+            }
+        }
+
+        const candidate = {
+            size,
+            modeName,
+            snakes,
+            tiles,
+            fogCells
+        };
+
+        // GERÇEK ÇÖZÜCÜ İLE DOĞRULA!
+        const solution = solveLevel(candidate, 2200);
+        if (solution && solution.length === movableCount) {
+            return candidate;
+        }
+    }
+
+    // %100 Güvenli Fallback
+    return {
+        size: 4,
+        modeName: 'Temel Kaçış',
+        snakes: [
+            { id: 1, type: 'NORMAL', dir: 'RIGHT', cells: [{ x: 1, y: 0 }, { x: 0, y: 0 }] },
+            { id: 2, type: 'NORMAL', dir: 'UP',    cells: [{ x: 2, y: 2 }, { x: 2, y: 3 }] },
+            { id: 3, type: 'NORMAL', dir: 'LEFT',  cells: [{ x: 3, y: 2 }, { x: 3, y: 3 }] },
+            { id: 4, type: 'NORMAL', dir: 'DOWN',  cells: [{ x: 1, y: 1 }, { x: 1, y: 2 }, { x: 0, y: 2 }] }
+        ],
+        tiles: [],
+        fogCells: []
+    };
+}
+
+// --- ANA OYUN SINIFI ---
+class SnakeEscapeMasters {
+    constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+
+        // UI Referansları
+        this.appShell = document.getElementById('app-shell');
+        this.modeLabel = document.getElementById('mode-label');
+        this.levelDisplay = document.getElementById('level-display');
+        this.starsDisplay = document.getElementById('stars-display');
+        this.coinsDisplay = document.getElementById('coins-display');
+        this.mechanicBadge = document.getElementById('mechanic-badge');
+        this.comboBadge = document.getElementById('combo-badge');
+        this.remainingDisplay = document.getElementById('remaining-display');
+        this.statusMsg = document.getElementById('status-message');
+        this.heartsContainer = document.getElementById('hearts-container');
+        this.btnUndo = document.getElementById('btn-undo');
+
+        // Modallar
+        this.overlayModal = document.getElementById('overlay-modal');
+        this.levelsModal = document.getElementById('levels-modal');
+        this.shopModal = document.getElementById('shop-modal');
+        this.guideModal = document.getElementById('guide-modal');
+
+        // Kayıtlı İlerleme ve Ekonomi Verileri
+        this.loadSaveData();
+
+        // 100 Bölümü deterministik ve çözücü onaylı üret
+        this.levels = [];
+        for (let i = 1; i <= 100; i++) {
+            this.levels.push(buildVerifiedPuzzle(i, i * 13337 + 42));
+        }
+
+        // Bugünün tarihine özel Günlük Bulmaca
+        const todayStr = this.getTodayKey();
+        const dateSeed = todayStr.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7);
+        this.dailyLevel = buildVerifiedPuzzle(999, dateSeed);
+        this.isDailyMode = false;
+
+        this.currentLevelIdx = this.unlockedLevel;
+        this.levelPage = Math.floor(this.currentLevelIdx / 20);
+
+        // Aktif Sahne Durumu
+        this.gridSize = 4;
+        this.snakes = [];
+        this.tiles = [];
+        this.fogCells = new Set();
+        this.undoStack = [];
+        this.hearts = 3;
+        this.combo = 0;
+        this.hintInfo = null;
+        this.hintTimer = 0;
+        this.particles = [];
+        this.isLocked = false;
+        this.levelStartTime = performance.now();
+
+        // Canvas ölçüleri
+        this.cellSize = 0;
+        this.padding = 0;
+        this.dpr = window.devicePixelRatio || 1;
+
+        this.applyTheme();
+        this.bindEvents();
+        this.resizeCanvas();
+        this.loadLevel(this.currentLevelIdx, false);
+
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    getTodayKey() {
+        const d = new Date();
+        return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    }
+
+    loadSaveData() {
+        const raw = localStorage.getItem('yilan_ustalar_save_v1');
+        let data = {};
+        if (raw) {
+            try { data = JSON.parse(raw); } catch {}
+        }
+
+        this.unlockedLevel = Math.min(99, Math.max(0, data.unlockedLevel || 0));
+        this.levelStars = data.levelStars || {}; // { "0": 3, "1": 2 ... }
+        this.coins = typeof data.coins === 'number' ? data.coins : 50;
+        this.ownedSkins = new Set(data.ownedSkins || ['classic']);
+        this.activeSkinId = data.activeSkinId || 'classic';
+        this.ownedThemes = new Set(data.ownedThemes || ['night']);
+        this.activeThemeId = data.activeThemeId || 'night';
+        this.completedDailyDate = data.completedDailyDate || '';
+
+        if (data.muted) {
+            sound.enabled = false;
+            document.getElementById('icon-sound-on').classList.add('hidden');
+            document.getElementById('icon-sound-off').classList.remove('hidden');
+        }
+    }
+
+    saveData() {
+        const payload = {
+            unlockedLevel: this.unlockedLevel,
+            levelStars: this.levelStars,
+            coins: this.coins,
+            ownedSkins: Array.from(this.ownedSkins),
+            activeSkinId: this.activeSkinId,
+            ownedThemes: Array.from(this.ownedThemes),
+            activeThemeId: this.activeThemeId,
+            completedDailyDate: this.completedDailyDate,
+            muted: !sound.enabled
+        };
+        localStorage.setItem('yilan_ustalar_save_v1', JSON.stringify(payload));
+    }
+
+    getTotalStars() {
+        return Object.values(this.levelStars).reduce((a, b) => a + b, 0);
+    }
+
+    getActiveSkin() {
+        return SNAKE_SKINS.find(s => s.id === this.activeSkinId) || SNAKE_SKINS[0];
+    }
+
+    getActiveTheme() {
+        return BOARD_THEMES.find(t => t.id === this.activeThemeId) || BOARD_THEMES[0];
+    }
+
+    applyTheme() {
+        const theme = this.getActiveTheme();
+        this.appShell.style.background = theme.bgGradient;
+        this.canvas.style.background = theme.boardBg;
+    }
+
+    /**
+     * Bölümü veya Günlük Bulmacayı yükler.
+     */
+    loadLevel(index, daily = false) {
+        this.isDailyMode = daily;
+        if (!daily) {
+            this.currentLevelIdx = index;
+            this.levelPage = Math.floor(index / 20);
+        }
+
+        const levelData = daily ? this.dailyLevel : this.levels[index];
+        const skin = this.getActiveSkin();
+
+        this.gridSize = levelData.size;
+        this.hearts = 3;
+        this.combo = 0;
+        this.undoStack = [];
+        this.hintInfo = null;
+        this.hintTimer = 0;
+        this.particles = [];
+        this.isLocked = false;
+        this.levelStartTime = performance.now();
+
+        this.tiles = (levelData.tiles || []).map(t => ({ ...t, opened: false }));
+        this.fogCells = new Set(levelData.fogCells || []);
+
+        this.snakes = levelData.snakes.map((s, sIdx) => ({
+            id: s.id,
+            type: s.type,
+            dir: s.dir,
+            tailDir: s.tailDir || null,
+            cells: s.cells.map(c => ({ ...c })),
+            lockCount: s.lockCount || 0,
+            bombCount: s.bombCount || 0,
+            palette: skin.palettes[(sIdx + (daily ? 2 : index)) % skin.palettes.length],
+            exited: false,
+            animState: 'IDLE', // 'IDLE', 'SLITHERING', 'BUMPING', 'SHAKING'
+            progress: 0,
+            activeCells: s.cells.map(c => ({ ...c })),
+            pathPoints: [],
+            flashRed: 0,
+            unlockGlow: 0
+        }));
+
+        this.mechanicBadge.textContent = levelData.modeName;
+        this.resizeCanvas();
+        this.updateUI();
+        this.setStatus(
+            daily ? '📅 Günlük Usta Bulmacası! Büyük ödül seni bekliyor.' : 'Yolu açık olan yılanlara dokun ve dışarı çıkar!',
+            'text-slate-300'
+        );
+
+        this.overlayModal.classList.add('hidden');
+        this.levelsModal.classList.add('hidden');
+        this.shopModal.classList.add('hidden');
+    }
+
+    updateUI() {
+        if (this.isDailyMode) {
+            this.modeLabel.textContent = 'Özel';
+            this.levelDisplay.textContent = 'Günlük';
+        } else {
+            this.modeLabel.textContent = 'Bölüm';
+            this.levelDisplay.textContent = `${this.currentLevelIdx + 1} / 100`;
+        }
+
+        this.starsDisplay.textContent = this.getTotalStars();
+        this.coinsDisplay.textContent = this.coins;
+
+        const dailyDone = this.completedDailyDate === this.getTodayKey();
+        document.getElementById('daily-dot').classList.toggle('hidden', dailyDone);
+
+        const movableRemaining = this.snakes.filter(s => !s.exited && s.type !== 'STONE').length;
+        this.remainingDisplay.textContent = movableRemaining;
+
+        const heartIcons = this.heartsContainer.querySelectorAll('.heart-icon');
+        heartIcons.forEach((icon, idx) => {
+            icon.classList.toggle('heart-lost', idx >= this.hearts);
+        });
+
+        if (this.combo >= 2) {
+            this.comboBadge.textContent = `x${this.combo}`;
+            this.comboBadge.classList.remove('hidden');
+        } else {
+            this.comboBadge.classList.add('hidden');
+        }
+
+        this.btnUndo.disabled = this.undoStack.length === 0 || this.isLocked;
+    }
+
+    setStatus(text, colorClass = 'text-slate-300') {
+        this.statusMsg.textContent = text;
+        this.statusMsg.className = `text-xs sm:text-sm font-medium h-5 transition-all truncate px-2 ${colorClass}`;
+    }
+
+    /**
+     * Anlık simülasyon durumu nesnesi oluşturur.
+     */
+    getSimState() {
+        return {
+            size: this.gridSize,
+            snakes: this.snakes.map(s => ({
+                id: s.id,
+                type: s.type,
+                dir: s.dir,
+                tailDir: s.tailDir,
+                cells: s.cells.map(c => ({ ...c })),
+                lockCount: s.lockCount,
+                bombCount: s.bombCount,
+                exited: s.exited || s.animState === 'SLITHERING'
+            })),
+            tiles: this.tiles.map(t => ({ ...t })),
+            fogCells: new Set(this.fogCells)
+        };
+    }
+
+    /**
+     * Geri Al (Undo) için anlık durumu kaydeder.
+     */
+    pushUndoSnapshot() {
+        this.undoStack.push({
+            snakes: this.snakes.map(s => ({
+                id: s.id,
+                type: s.type,
+                dir: s.dir,
+                tailDir: s.tailDir,
+                cells: s.cells.map(c => ({ ...c })),
+                lockCount: s.lockCount,
+                bombCount: s.bombCount,
+                exited: s.exited
+            })),
+            tiles: this.tiles.map(t => ({ ...t })),
+            fogCells: Array.from(this.fogCells),
+            combo: this.combo
+        });
+    }
+
+    undoLastMove() {
+        if (this.isLocked || this.undoStack.length === 0) return;
+        sound.init();
+
+        const snap = this.undoStack.pop();
+        for (const saved of snap.snakes) {
+            const target = this.snakes.find(s => s.id === saved.id);
+            if (target) {
+                target.dir = saved.dir;
+                target.tailDir = saved.tailDir;
+                target.lockCount = saved.lockCount;
+                target.bombCount = saved.bombCount;
+                target.exited = saved.exited;
+                target.animState = 'IDLE';
+                target.progress = 0;
+                target.flashRed = 0;
+            }
+        }
+        this.tiles = snap.tiles.map(t => ({ ...t }));
+        this.fogCells = new Set(snap.fogCells);
+        this.combo = snap.combo;
+        this.hintInfo = null;
+
+        sound.playUndo();
+        this.setStatus('Son hamle geri alındı ↩️', 'text-sky-300');
+        this.updateUI();
+    }
+
+    /**
+     * Dokunulan hücredeki yılanı etkileşime sokar.
+     */
+    handleBoardTap(clientX, clientY) {
+        if (this.isLocked) return;
+        sound.init();
+
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        this.padding = Math.max(12, rect.width * 0.042);
+        const cellW = (rect.width - this.padding * 2) / this.gridSize;
+
+        const gx = Math.floor((clientX - rect.left - this.padding) / cellW);
+        const gy = Math.floor((clientY - rect.top - this.padding) / cellW);
+
+        if (gx < 0 || gx >= this.gridSize || gy < 0 || gy >= this.gridSize) return;
+
+        // O hücredeki IDLE durumundaki yılanı bul
+        const clickedSnake = this.snakes.find(
+            s => !s.exited && s.animState === 'IDLE' && s.cells.some(c => c.x === gx && c.y === gy)
+        );
+        if (!clickedSnake) return;
+
+        // Sisli hücreyse bile kafaya veya gövdeye dokunulduysa simülasyonu çalıştır
+        const simState = this.getSimState();
+        const sim = simulateMove(simState, clickedSnake.id, { x: gx, y: gy });
+
+        if (!sim.valid) {
+            if (sim.reason === 'STONE') {
+                sound.playLock();
+                clickedSnake.animState = 'SHAKING';
+                clickedSnake.progress = 0;
+                this.setStatus('🪨 Taş yılan hareket edemez, sabit bir engel!', 'text-slate-300');
+            } else if (sim.reason === 'LOCKED') {
+                sound.playLock();
+                clickedSnake.animState = 'SHAKING';
+                clickedSnake.progress = 0;
+                this.setStatus(`🔒 Kilitli! Önce ${clickedSnake.lockCount} yılan daha çıkmalı.`, 'text-amber-300');
+            }
+            return;
+        }
+
+        this.hintInfo = null;
+        this.hintTimer = 0;
+
+        if (sim.clear) {
+            // GEÇERLİ ÇIKIŞ HAMLESİ
+            this.pushUndoSnapshot();
+            this.combo += 1;
+
+            sound.playPop();
+            if (sim.usedPortal) {
+                setTimeout(() => sound.playPortal(), 70);
+            } else {
+                setTimeout(() => sound.playSlither(sim.hitIce), 50);
+            }
+
+            // Animasyon yolunu hazırla
+            clickedSnake.animState = 'SLITHERING';
+            clickedSnake.progress = 0;
+            clickedSnake.activeCells = sim.orderedCells;
+            clickedSnake.pathPoints = sim.pathCells;
+            clickedSnake.speedMult = sim.hitIce ? 1.55 : 1.0;
+
+            // Durum güncellemelerini uygula (anahtarlar, sis, kilitler, bukalemun, bomba)
+            const prevLocks = new Map(this.snakes.map(s => [s.id, s.lockCount]));
+            const { nextState, bombExploded } = applyExitStep(simState, clickedSnake.id, sim);
+
+            this.tiles = nextState.tiles;
+            this.fogCells = nextState.fogCells;
+
+            let anyUnlocked = false;
+            for (const ns of nextState.snakes) {
+                if (ns.id === clickedSnake.id) continue;
+                const target = this.snakes.find(s => s.id === ns.id);
+                if (target) {
+                    if (target.type === 'LOCKED' && prevLocks.get(target.id) > 0 && ns.lockCount === 0) {
+                        target.unlockGlow = 1.0;
+                        anyUnlocked = true;
+                    }
+                    target.dir = ns.dir;
+                    target.lockCount = ns.lockCount;
+                    target.bombCount = ns.bombCount;
+                }
+            }
+
+            if (anyUnlocked) {
+                setTimeout(() => sound.playUnlock(), 140);
+            }
+
+            this.spawnParticles(sim.orderedCells[0].x, sim.orderedCells[0].y, clickedSnake.palette.light, 10);
+            this.updateUI();
+
+            if (bombExploded) {
+                // Bomba yılanının sayacı 0'a düştü!
+                const explodedSnake = this.snakes.find(s => !s.exited && s.type === 'BOMB' && s.bombCount <= 0);
+                if (explodedSnake) {
+                    explodedSnake.flashRed = 1.0;
+                    this.spawnParticles(explodedSnake.cells[0].x, explodedSnake.cells[0].y, '#ef4444', 24);
+                }
+                this.isLocked = true;
+                this.updateUI();
+                this.setStatus('💥 Bomba yılanının süresi doldu!', 'text-rose-400');
+                setTimeout(() => {
+                    sound.playLose();
+                    this.showModal(false, 'Bomba Patladı!', 'Süresi dolmadan bomba yılanının önünü açıp çıkarmalıydın!');
+                }, 520);
+                return;
+            }
+
+            if (sim.hitIce) {
+                this.setStatus(`❄️ Buz hızı! Kombo x${this.combo}`, 'text-sky-300');
+            } else if (sim.usedPortal) {
+                this.setStatus(`🌀 Portal geçişi! Kombo x${this.combo}`, 'text-purple-300');
+            } else if (sim.triggeredKeys && sim.triggeredKeys.length > 0) {
+                this.setStatus('🔑 Anahtar tetiklendi, bariyer açıldı!', 'text-amber-300');
+            } else {
+                this.setStatus(`Harika hamle! Kombo x${this.combo} 🐍`, 'text-emerald-400');
+            }
+        } else {
+            // YOL KAPALI -> ÇARPMA VE GERİ SEKME
+            this.combo = 0;
+            sound.playBump();
+
+            clickedSnake.animState = 'BUMPING';
+            clickedSnake.progress = 0;
+            clickedSnake.activeCells = sim.orderedCells;
+            clickedSnake.pathPoints = sim.pathCells;
+            clickedSnake.bumpDir = sim.useTailEnd ? clickedSnake.tailDir : clickedSnake.dir;
+            clickedSnake.flashRed = 1.0;
+
+            this.hearts = Math.max(0, this.hearts - 1);
+            this.updateUI();
+
+            const lastClearCell = sim.pathCells.length > 0
+                ? sim.pathCells[sim.pathCells.length - 1]
+                : sim.orderedCells[0];
+            this.spawnParticles(lastClearCell.x, lastClearCell.y, '#f43f5e', 14);
+
+            if (this.hearts === 0) {
+                this.isLocked = true;
+                this.updateUI();
+                this.setStatus('Canların tükendi!', 'text-rose-400');
+                setTimeout(() => {
+                    sound.playLose();
+                    this.showModal(false, 'Canların Bitti!', 'Yılanların çıkış sırasını ve özel kareleri tekrar incele.');
+                }, 520);
+            } else {
+                this.setStatus(`Dikkat! Yol kapalı (${this.hearts} can kaldı)`, 'text-rose-400');
+            }
+        }
+    }
+
+    /**
+     * Akıllı İpucu: Gerçek çözücüyü (solveLevel) kullanarak sadece yolu açık olanı değil,
+     * aynı zamanda oyunu kilitlenmeye/bomba patlamasına sokmayan GERÇEK doğru hamleyi bulur!
+     */
+    triggerHint() {
+        if (this.isLocked) return;
+        sound.init();
+
+        const currentSimState = {
+            size: this.gridSize,
+            snakes: this.snakes.map(s => ({
+                id: s.id,
+                type: s.type,
+                dir: s.dir,
+                tailDir: s.tailDir,
+                cells: s.cells.map(c => ({ ...c })),
+                lockCount: s.lockCount,
+                bombCount: s.bombCount,
+                exited: s.exited || s.animState === 'SLITHERING'
+            })),
+            tiles: this.tiles.map(t => ({ ...t })),
+            fogCells: []
+        };
+
+        const plan = solveLevel(currentSimState, 1800);
+        if (plan && plan.length > 0) {
+            const step = plan[0];
+            const targetSnake = this.snakes.find(s => s.id === step.snakeId);
+            const sim = simulateMove(currentSimState, step.snakeId, step.clickCell);
+
+            if (targetSnake && sim.valid && sim.clear) {
+                sound.playHint();
+                this.hintInfo = {
+                    snakeId: step.snakeId,
+                    orderedCells: sim.orderedCells,
+                    pathCells: sim.pathCells
+                };
+                this.hintTimer = 4.0;
+                this.setStatus('💡 Altın rengi parlayan yılanı gösterilen yönden çıkar!', 'text-amber-300');
+                return;
+            }
+        }
+
+        // Eğer oyuncu önceki hamlelerde bomba/kilit açısından çıkmaza girdiyse uyar
+        if (this.undoStack.length > 0) {
+            sound.playLock();
+            this.setStatus('⚠️ Şu anki dizilim çıkmazda! "Geri Al" butonunu kullan.', 'text-amber-400');
+        } else {
+            this.setStatus('Uygun hamle bulunamadı, bölümü sıfırla.', 'text-rose-400');
+        }
+    }
+
+    spawnParticles(gx, gy, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 1.4 + Math.random() * 3.4;
+            this.particles.push({
+                gx: gx + 0.5,
+                gy: gy + 0.5,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 1.0,
+                color,
+                size: 3 + Math.random() * 4
+            });
+        }
+    }
+
+    /**
+     * Bölüm sonu modalını gösterir ve yıldız/altın ödüllerini işler.
+     */
+    showModal(isWin, customTitle = '', customDesc = '') {
+        const emojiEl = document.getElementById('modal-emoji');
+        const titleEl = document.getElementById('modal-title');
+        const descEl = document.getElementById('modal-desc');
+        const starsEl = document.getElementById('modal-stars');
+        const rewardEl = document.getElementById('modal-reward');
+        const primaryBtn = document.getElementById('btn-modal-primary');
+
+        if (isWin) {
+            // Yıldız hesapla: 3 can = 3 yıldız, 2 can = 2 yıldız, 1 can = 1 yıldız
+            const earnedStars = Math.max(1, this.hearts);
+            const comboBonus = Math.min(25, this.combo * 2);
+            const baseCoins = this.isDailyMode ? 100 : (15 + earnedStars * 5 + comboBonus);
+
+            this.coins += baseCoins;
+
+            if (this.isDailyMode) {
+                this.completedDailyDate = this.getTodayKey();
+            } else {
+                const prevStars = this.levelStars[this.currentLevelIdx] || 0;
+                if (earnedStars > prevStars) {
+                    this.levelStars[this.currentLevelIdx] = earnedStars;
+                }
+                if (this.currentLevelIdx + 1 > this.unlockedLevel && this.currentLevelIdx + 1 < 100) {
+                    this.unlockedLevel = this.currentLevelIdx + 1;
+                }
+            }
+
+            this.saveData();
+            this.updateUI();
+
+            emojiEl.textContent = this.isDailyMode ? '🏆' : (this.currentLevelIdx === 99 ? '👑' : '🎉');
+            titleEl.textContent = this.isDailyMode
+                ? 'Günlük Bulmaca Tamam!'
+                : (this.currentLevelIdx === 99 ? '100. Bölüm Tamamlandı!' : 'Bölüm Tamamlandı!');
+
+            starsEl.classList.remove('hidden');
+            starsEl.innerHTML = [1, 2, 3]
+                .map(n => `<span class="${n <= earnedStars ? 'scale-110' : 'opacity-25 grayscale'}">⭐</span>`)
+                .join('');
+
+            rewardEl.classList.remove('hidden');
+            rewardEl.innerHTML = `<span>+${baseCoins}</span> <span>🪙</span>`;
+
+            descEl.textContent = this.isDailyMode
+                ? 'Bugünün usta bulmacasını başarıyla çözdün!'
+                : `Bölüm ${this.currentLevelIdx + 1} geçildi!`;
+
+            primaryBtn.textContent = this.isDailyMode ? 'Normal Bölümlere Dön' : 'Sonraki Bölüm';
+            primaryBtn.className = 'btn-tactile w-full py-3.5 px-5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 font-bold text-lg border-b-4 border-emerald-800 shadow-lg';
+            primaryBtn.onclick = () => {
+                if (this.isDailyMode) {
+                    this.loadLevel(this.unlockedLevel, false);
+                } else {
+                    const nextIdx = (this.currentLevelIdx + 1) % 100;
+                    this.loadLevel(nextIdx, false);
+                }
+            };
+        } else {
+            starsEl.classList.add('hidden');
+            rewardEl.classList.add('hidden');
+            emojiEl.textContent = '💥';
+            titleEl.textContent = customTitle || 'Canların Bitti!';
+            descEl.textContent = customDesc || 'Yılanların çıkış sırasını tekrar düşünerek yeniden dene.';
+            primaryBtn.textContent = 'Tekrar Dene';
+            primaryBtn.className = 'btn-tactile w-full py-3.5 px-5 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 text-slate-950 font-bold text-lg border-b-4 border-amber-700 shadow-lg';
+            primaryBtn.onclick = () => {
+                this.loadLevel(this.currentLevelIdx, this.isDailyMode);
+            };
+        }
+
+        this.overlayModal.classList.remove('hidden');
+    }
+
+    // --- 100 BÖLÜM SEÇİCİ MODALI ---
+    openLevelsModal() {
+        const doneCount = Object.keys(this.levelStars).length;
+        document.getElementById('progress-summary').textContent =
+            `Tamamlanan: ${doneCount} / 100 • ⭐ ${this.getTotalStars()} / 300`;
+        this.renderLevelTabs();
+        this.renderLevelPage();
+        this.levelsModal.classList.remove('hidden');
+    }
+
+    renderLevelTabs() {
+        const tabsEl = document.getElementById('level-tabs');
+        tabsEl.innerHTML = '';
+        ['1-20', '21-40', '41-60', '61-80', '81-100'].forEach((label, pIdx) => {
+            const tab = document.createElement('button');
+            const active = this.levelPage === pIdx;
+            tab.className = `py-1.5 px-1 rounded-xl text-xs font-bold transition-all ${
+                active ? 'bg-emerald-500 text-slate-950 shadow' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+            }`;
+            tab.textContent = label;
+            tab.onclick = () => {
+                sound.playPop();
+                this.levelPage = pIdx;
+                this.renderLevelTabs();
+                this.renderLevelPage();
+            };
+            tabsEl.appendChild(tab);
+        });
+    }
+
+    renderLevelPage() {
+        const gridEl = document.getElementById('levels-grid');
+        gridEl.innerHTML = '';
+        const start = this.levelPage * 20;
+        const end = Math.min(100, start + 20);
+
+        for (let idx = start; idx < end; idx++) {
+            const btn = document.createElement('button');
+            const isUnlocked = idx <= this.unlockedLevel;
+            const stars = this.levelStars[idx] || 0;
+            const isCurrent = !this.isDailyMode && idx === this.currentLevelIdx;
+
+            btn.className = `btn-tactile aspect-square rounded-2xl font-bold text-sm flex flex-col items-center justify-center border-b-4 transition-all ${
+                isCurrent
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-700 shadow-lg'
+                    : stars > 0
+                        ? 'bg-teal-900/75 hover:bg-teal-800/80 text-white border-teal-950'
+                        : isUnlocked
+                            ? 'bg-slate-700 hover:bg-slate-600 text-white border-slate-900'
+                            : 'bg-slate-800/60 text-slate-500 border-slate-900/60 cursor-not-allowed'
+            }`;
+
+            if (isUnlocked) {
+                const starStr = stars > 0 ? '⭐'.repeat(stars) : `${this.levels[idx].size}x${this.levels[idx].size}`;
+                btn.innerHTML = `<span class="text-base leading-tight">${idx + 1}</span><span class="text-[9px] leading-none mt-0.5">${starStr}</span>`;
+                btn.onclick = () => {
+                    sound.playPop();
+                    this.loadLevel(idx, false);
+                };
+            } else {
+                btn.innerHTML = `<span class="text-sm">🔒</span><span class="text-[9px] opacity-50">${idx + 1}</span>`;
+            }
+
+            gridEl.appendChild(btn);
+        }
+    }
+
+    // --- KOSTÜM VE TEMA MAĞAZASI ---
+    openShopModal() {
+        document.getElementById('shop-coins').textContent = this.coins;
+        this.renderShopItems();
+        this.shopModal.classList.remove('hidden');
+    }
+
+    renderShopItems() {
+        const skinsList = document.getElementById('skins-list');
+        const themesList = document.getElementById('themes-list');
+        skinsList.innerHTML = '';
+        themesList.innerHTML = '';
+
+        SNAKE_SKINS.forEach(skin => {
+            const owned = this.ownedSkins.has(skin.id);
+            const active = this.activeSkinId === skin.id;
+
+            const card = document.createElement('div');
+            card.className = `flex items-center justify-between p-2.5 rounded-2xl border ${
+                active ? 'bg-emerald-950/60 border-emerald-500' : 'bg-slate-900/80 border-slate-700'
+            }`;
+
+            card.innerHTML = `
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">${skin.icon}</span>
+                    <div>
+                        <div class="text-sm font-bold text-white">${skin.name}</div>
+                        <div class="text-[11px] text-slate-400">${skin.desc}</div>
+                    </div>
+                </div>
+            `;
+
+            const actionBtn = document.createElement('button');
+            actionBtn.className = 'btn-tactile px-3 py-1.5 rounded-xl text-xs font-bold shrink-0';
+
+            if (active) {
+                actionBtn.className += ' bg-emerald-500 text-slate-950';
+                actionBtn.textContent = 'Seçili';
+            } else if (owned) {
+                actionBtn.className += ' bg-slate-700 hover:bg-slate-600 text-white';
+                actionBtn.textContent = 'Seç';
+                actionBtn.onclick = () => {
+                    sound.playPop();
+                    this.activeSkinId = skin.id;
+                    this.saveData();
+                    this.loadLevel(this.currentLevelIdx, this.isDailyMode);
+                    this.openShopModal();
+                };
+            } else {
+                const canAfford = this.coins >= skin.price;
+                actionBtn.className += canAfford
+                    ? ' bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    : ' bg-slate-800 text-slate-500 cursor-not-allowed';
+                actionBtn.textContent = `${skin.price} 🪙`;
+                if (canAfford) {
+                    actionBtn.onclick = () => {
+                        this.coins -= skin.price;
+                        this.ownedSkins.add(skin.id);
+                        this.activeSkinId = skin.id;
+                        sound.playUnlock();
+                        this.saveData();
+                        this.updateUI();
+                        this.loadLevel(this.currentLevelIdx, this.isDailyMode);
+                        this.openShopModal();
+                    };
+                }
+            }
+
+            card.appendChild(actionBtn);
+            skinsList.appendChild(card);
+        });
+
+        BOARD_THEMES.forEach(theme => {
+            const owned = this.ownedThemes.has(theme.id);
+            const active = this.activeThemeId === theme.id;
+
+            const card = document.createElement('div');
+            card.className = `flex items-center justify-between p-2.5 rounded-2xl border ${
+                active ? 'bg-sky-950/60 border-sky-500' : 'bg-slate-900/80 border-slate-700'
+            }`;
+
+            card.innerHTML = `
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">${theme.icon}</span>
+                    <div class="text-sm font-bold text-white">${theme.name}</div>
+                </div>
+            `;
+
+            const actionBtn = document.createElement('button');
+            actionBtn.className = 'btn-tactile px-3 py-1.5 rounded-xl text-xs font-bold shrink-0';
+
+            if (active) {
+                actionBtn.className += ' bg-sky-400 text-slate-950';
+                actionBtn.textContent = 'Aktif';
+            } else if (owned) {
+                actionBtn.className += ' bg-slate-700 hover:bg-slate-600 text-white';
+                actionBtn.textContent = 'Seç';
+                actionBtn.onclick = () => {
+                    sound.playPop();
+                    this.activeThemeId = theme.id;
+                    this.applyTheme();
+                    this.saveData();
+                    this.openShopModal();
+                };
+            } else {
+                const canAfford = this.coins >= theme.price;
+                actionBtn.className += canAfford
+                    ? ' bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    : ' bg-slate-800 text-slate-500 cursor-not-allowed';
+                actionBtn.textContent = `${theme.price} 🪙`;
+                if (canAfford) {
+                    actionBtn.onclick = () => {
+                        this.coins -= theme.price;
+                        this.ownedThemes.add(theme.id);
+                        this.activeThemeId = theme.id;
+                        this.applyTheme();
+                        sound.playUnlock();
+                        this.saveData();
+                        this.updateUI();
+                        this.openShopModal();
+                    };
+                }
+            }
+
+            card.appendChild(actionBtn);
+            themesList.appendChild(card);
+        });
+    }
+
+    resizeCanvas() {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        this.dpr = window.devicePixelRatio || 1;
+        this.canvas.width = Math.round(rect.width * this.dpr);
+        this.canvas.height = Math.round(rect.height * this.dpr);
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+        this.padding = Math.max(12, rect.width * 0.042);
+        this.cellSize = (rect.width - this.padding * 2) / this.gridSize;
+    }
+
+    bindEvents() {
+        window.addEventListener('resize', () => this.resizeCanvas());
+        window.addEventListener('orientationchange', () => setTimeout(() => this.resizeCanvas(), 120));
+
+        this.canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            this.handleBoardTap(e.clientX, e.clientY);
+        });
+
+        this.btnUndo.addEventListener('click', () => this.undoLastMove());
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            sound.playPop();
+            this.loadLevel(this.currentLevelIdx, this.isDailyMode);
+        });
+
+        document.getElementById('btn-hint').addEventListener('click', () => this.triggerHint());
+
+        document.getElementById('btn-levels').addEventListener('click', () => {
+            sound.playPop();
+            this.openLevelsModal();
+        });
+
+        document.getElementById('btn-close-levels').addEventListener('click', () => {
+            sound.playPop();
+            this.levelsModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-daily').addEventListener('click', () => {
+            sound.playPop();
+            this.loadLevel(0, true);
+        });
+
+        document.getElementById('btn-shop').addEventListener('click', () => {
+            sound.playPop();
+            this.openShopModal();
+        });
+
+        document.getElementById('btn-close-shop').addEventListener('click', () => {
+            sound.playPop();
+            this.shopModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-guide').addEventListener('click', () => {
+            sound.playPop();
+            this.guideModal.classList.remove('hidden');
+        });
+
+        document.getElementById('btn-close-guide').addEventListener('click', () => {
+            sound.playPop();
+            this.guideModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-modal-primary').addEventListener('click', () => {
+            sound.playPop();
+            this.overlayModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-modal-secondary').addEventListener('click', () => {
+            sound.playPop();
+            this.overlayModal.classList.add('hidden');
+            this.openLevelsModal();
+        });
+
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            sound.enabled = !sound.enabled;
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !sound.enabled);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', sound.enabled);
+            this.saveData();
+            if (sound.enabled) sound.playPop();
+        });
+    }
+
+    // --- ANİMASYON GÜNCELLEME DÖNGÜSÜ ---
+    update(dt) {
+        if (this.hintTimer > 0) {
+            this.hintTimer -= dt;
+            if (this.hintTimer <= 0) this.hintInfo = null;
+        }
+
+        let allMovableExited = true;
+        let stateChanged = false;
+
+        for (const snake of this.snakes) {
+            if (snake.flashRed > 0) snake.flashRed = Math.max(0, snake.flashRed - dt * 2.5);
+            if (snake.unlockGlow > 0) snake.unlockGlow = Math.max(0, snake.unlockGlow - dt * 1.5);
+
+            if (snake.exited) continue;
+
+            if (snake.animState === 'SLITHERING') {
+                const speed = 18.5 * (snake.speedMult || 1.0);
+                snake.progress += dt * speed;
+                const totalSteps = snake.pathPoints.length + snake.activeCells.length + 2;
+                if (snake.progress >= totalSteps) {
+                    snake.exited = true;
+                    snake.animState = 'IDLE';
+                    stateChanged = true;
+                } else if (snake.type !== 'STONE') {
+                    allMovableExited = false;
+                }
+            } else if (snake.animState === 'BUMPING') {
+                snake.progress += dt * 5.8;
+                if (snake.progress >= 1.0) {
+                    snake.animState = 'IDLE';
+                    snake.progress = 0;
+                }
+                if (snake.type !== 'STONE') allMovableExited = false;
+            } else if (snake.animState === 'SHAKING') {
+                snake.progress += dt * 7.5;
+                if (snake.progress >= 1.0) {
+                    snake.animState = 'IDLE';
+                    snake.progress = 0;
+                }
+                if (snake.type !== 'STONE') allMovableExited = false;
+            } else {
+                if (snake.type !== 'STONE') allMovableExited = false;
+            }
+        }
+
+        if (stateChanged) {
+            this.updateUI();
+        }
+
+        if (allMovableExited && !this.isLocked && this.snakes.some(s => s.type !== 'STONE')) {
+            this.isLocked = true;
+            this.updateUI();
+            setTimeout(() => {
+                sound.playWin();
+                this.showModal(true);
+            }, 220);
+        }
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.gx += p.vx * dt;
+            p.gy += p.vy * dt;
+            p.life -= dt * 2.4;
+            if (p.life <= 0) this.particles.splice(i, 1);
+        }
+    }
+
+    /**
+     * Yılanın ok dönüşlerini ve portal ışınlanmalarını takip eden
+     * segment zinciri noktalarını hesaplar.
+     */
+    getAnimatedSnakeChains(snake) {
+        if (snake.animState === 'IDLE') {
+            return [snake.cells.map(c => ({ x: c.x, y: c.y }))];
+        }
+
+        if (snake.animState === 'SHAKING') {
+            const offset = Math.sin(snake.progress * Math.PI * 4) * 0.12;
+            return [snake.cells.map(c => ({ x: c.x + offset, y: c.y }))];
+        }
+
+        if (snake.animState === 'BUMPING') {
+            const baseCells = snake.activeCells || snake.cells;
+            const path = snake.pathPoints || [];
+            const bounce = Math.sin(snake.progress * Math.PI);
+            const targetDist = path.length + 0.34;
+            const d = getDirObj(snake.bumpDir || snake.dir);
+
+            // Eğer dönüş varsa son açık kareye doğru ileri-geri sekme
+            if (path.length > 0) {
+                const last = path[path.length - 1];
+                const dx = last.x - baseCells[0].x;
+                const dy = last.y - baseCells[0].y;
+                return [baseCells.map((c, idx) => {
+                    const factor = Math.max(0.25, 1 - idx * 0.22);
+                    return {
+                        x: c.x + (dx + d.dx * 0.32) * bounce * factor,
+                        y: c.y + (dy + d.dy * 0.32) * bounce * factor
+                    };
+                })];
+            }
+
+            return [baseCells.map((c, idx) => {
+                const factor = Math.max(0.25, 1 - idx * 0.22);
+                return {
+                    x: c.x + d.dx * targetDist * bounce * factor,
+                    y: c.y + d.dy * targetDist * bounce * factor
+                };
+            })];
+        }
+
+        if (snake.animState === 'SLITHERING') {
+            const baseCells = snake.activeCells;
+            const path = snake.pathPoints;
+            const lastPt = path.length > 0 ? path[path.length - 1] : baseCells[0];
+
+            // Son çıkış yönünü bul
+            let exitDir = snake.dir;
+            if (path.length > 0) {
+                // Son karenin yönünü bulmak için bir önceki noktaya bak
+                const prevPt = path.length > 1 ? path[path.length - 2] : baseCells[0];
+                if (!lastPt.teleported) {
+                    const edx = lastPt.x - prevPt.x;
+                    const edy = lastPt.y - prevPt.y;
+                    const found = DIRS.find(d => d.dx === edx && d.dy === edy);
+                    if (found) exitDir = found.name;
+                } else {
+                    // Portal çıkışında yön korunur: portaldan önceki yönü bul
+                    for (let k = path.length - 2; k >= 0; k--) {
+                        if (!path[k].teleported) {
+                            const pBefore = k > 0 ? path[k - 1] : baseCells[0];
+                            const found = DIRS.find(d => d.dx === path[k].x - pBefore.x && d.dy === path[k].y - pBefore.y);
+                            if (found) { exitDir = found.name; break; }
+                        }
+                    }
+                }
+            }
+
+            const exitVec = getDirObj(exitDir);
+            const wholeSteps = Math.floor(snake.progress);
+            const frac = snake.progress - wholeSteps;
+
+            // Tam iz yolu: [kuyruk ... baş, ...pathPoints, çıkış uzantısı...]
+            const fullTrack = [...[...baseCells].reverse(), ...path];
+            const extraNeeded = wholeSteps + 3;
+            for (let e = 1; e <= extraNeeded; e++) {
+                fullTrack.push({
+                    x: lastPt.x + exitVec.dx * e,
+                    y: lastPt.y + exitVec.dy * e,
+                    teleported: false
+                });
+            }
+
+            const len = baseCells.length;
+            const rawPts = [];
+            for (let i = 0; i < len; i++) {
+                const trackIdx = (len - 1 - i) + wholeSteps;
+                const p0 = fullTrack[trackIdx];
+                const p1 = fullTrack[trackIdx + 1] || p0;
+
+                if (p1.teleported) {
+                    rawPts.push({ x: p1.x, y: p1.y, split: true });
+                } else {
+                    rawPts.push({
+                        x: p0.x + (p1.x - p0.x) * frac,
+                        y: p0.y + (p1.y - p0.y) * frac,
+                        split: false
+                    });
+                }
+            }
+
+            // Portal ışınlanma kesintisi varsa iki ayrı çizgi zincirine böl (tahta boyunca uzanmasın)
+            const chains = [[]];
+            for (let i = 0; i < rawPts.length; i++) {
+                if (i > 0 && (rawPts[i].split || Math.abs(rawPts[i].x - rawPts[i - 1].x) + Math.abs(rawPts[i].y - rawPts[i - 1].y) > 1.8)) {
+                    chains.push([]);
+                }
+                chains[chains.length - 1].push(rawPts[i]);
+            }
+            return chains.filter(ch => ch.length > 0);
+        }
+
+        return [];
+    }
+
+    // --- CANVAS ÇİZİM MOTORU ---
+    draw(time) {
+        const rect = this.canvas.getBoundingClientRect();
+        this.cellSize = (rect.width - this.padding * 2) / this.gridSize;
+        const ctx = this.ctx;
+        const theme = this.getActiveTheme();
+        const skin = this.getActiveSkin();
+
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        // 1. Izgara Hücreleri
+        const gap = Math.max(3, this.cellSize * 0.07);
+        const radius = Math.max(7, this.cellSize * 0.2);
+
+        for (let r = 0; r < this.gridSize; r++) {
+            for (let c = 0; c < this.gridSize; c++) {
+                const cx = this.padding + c * this.cellSize + gap / 2;
+                const cy = this.padding + r * this.cellSize + gap / 2;
+                const cw = this.cellSize - gap;
+
+                ctx.fillStyle = theme.cellBg;
+                this.roundRect(ctx, cx, cy, cw, cw, radius);
+                ctx.fill();
+
+                ctx.strokeStyle = theme.cellBorder;
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+            }
+        }
+
+        // 2. Zemin Mekanik Karelerini Çiz
+        this.drawFloorTiles(ctx, time);
+
+        // Tahta içi yumuşak kırpma
+        ctx.save();
+        this.roundRect(ctx, 4, 4, rect.width - 8, rect.height - 8, 20);
+        ctx.clip();
+
+        // 3. İpucu Yolu Vurgusu
+        if (this.hintInfo) {
+            this.drawHintOverlay(ctx, time);
+        }
+
+        // 4. Yılanları Çiz
+        for (const snake of this.snakes) {
+            if (snake.exited) continue;
+            this.drawSnakeEntity(ctx, snake, skin, time);
+        }
+
+        // 5. Sisli Tahta (Fog of War) Katmanı
+        if (this.fogCells.size > 0) {
+            this.drawFogLayer(ctx, time);
+        }
+
+        // 6. Parçacıklar
+        for (const p of this.particles) {
+            const px = this.padding + p.gx * this.cellSize;
+            const py = this.padding + p.gy * this.cellSize;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(px, py, p.size * p.life, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        ctx.restore();
+    }
+
+    drawFloorTiles(ctx, time) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
+
+        for (const t of this.tiles) {
+            const cx = this.padding + (t.x + 0.5) * this.cellSize;
+            const cy = this.padding + (t.y + 0.5) * this.cellSize;
+            const r = this.cellSize * 0.36;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            if (t.type === 'ARROW') {
+                // Yön değiştirici parlayan zemin oku
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                let ang = 0;
+                if (t.dir === 'DOWN') ang = Math.PI / 2;
+                else if (t.dir === 'LEFT') ang = Math.PI;
+                else if (t.dir === 'UP') ang = -Math.PI / 2;
+                ctx.rotate(ang);
+
+                ctx.strokeStyle = `rgba(56, 189, 248, ${0.7 + pulse * 0.3})`;
+                ctx.lineWidth = Math.max(2.5, this.cellSize * 0.08);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.55, 0);
+                ctx.lineTo(r * 0.55, 0);
+                ctx.moveTo(r * 0.15, -r * 0.42);
+                ctx.lineTo(r * 0.58, 0);
+                ctx.lineTo(r * 0.15, r * 0.42);
+                ctx.stroke();
+            } else if (t.type === 'ICE') {
+                // Buz / kaygan kare
+                ctx.fillStyle = 'rgba(125, 211, 252, 0.22)';
+                this.roundRect(ctx, -r * 1.1, -r * 1.1, r * 2.2, r * 2.2, 8);
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(-r * 0.5, -r * 0.5);
+                ctx.lineTo(r * 0.5, r * 0.5);
+                ctx.moveTo(r * 0.5, -r * 0.5);
+                ctx.lineTo(-r * 0.5, r * 0.5);
+                ctx.moveTo(0, -r * 0.65);
+                ctx.lineTo(0, r * 0.65);
+                ctx.stroke();
+            } else if (t.type === 'KEY') {
+                // Anahtar düğmesi
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = `${Math.round(this.cellSize * 0.44)}px Fredoka`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🔑', 0, 1);
+            } else if (t.type === 'GATE') {
+                // Enerji bariyeri (kapı)
+                if (!t.opened) {
+                    ctx.fillStyle = `rgba(244, 63, 94, ${0.28 + pulse * 0.14})`;
+                    this.roundRect(ctx, -r * 1.15, -r * 1.15, r * 2.3, r * 2.3, 8);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#fb7185';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    ctx.font = `${Math.round(this.cellSize * 0.42)}px Fredoka`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('🚧', 0, 1);
+                } else {
+                    ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+                    ctx.setLineDash([4, 4]);
+                    ctx.lineWidth = 1.5;
+                    this.roundRect(ctx, -r, -r, r * 2, r * 2, 8);
+                    ctx.stroke();
+                }
+            } else if (t.type === 'PORTAL') {
+                // Dönen portal girdabı
+                ctx.rotate(time * 0.004);
+                const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 1.15);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(0.45, '#a855f7');
+                grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#e9d5ff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.72, 0, Math.PI * 1.4);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+    }
+
+    drawHintOverlay(ctx, time) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.01);
+        const startPt = this.hintInfo.orderedCells[0];
+        const pts = [startPt, ...this.hintInfo.pathCells];
+
+        if (pts.length > 0) {
+            ctx.save();
+            ctx.strokeStyle = `rgba(251, 191, 36, ${0.45 + pulse * 0.4})`;
+            ctx.lineWidth = this.cellSize * 0.22;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.setLineDash([8, 8]);
+
+            ctx.beginPath();
+            pts.forEach((p, idx) => {
+                const px = this.padding + (p.x + 0.5) * this.cellSize;
+                const py = this.padding + (p.y + 0.5) * this.cellSize;
+                if (idx === 0 || p.teleported) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    drawSnakeEntity(ctx, snake, skin, time) {
+        const chains = this.getAnimatedSnakeChains(snake);
+        if (chains.length === 0) return;
+
+        const thickness = this.cellSize * 0.62;
+        const isHinted = this.hintInfo && this.hintInfo.snakeId === snake.id && snake.animState === 'IDLE';
+
+        // Renk seçimi (Taş yılan özel gri, çarpma anı kırmızı, yoksa aktif kostüm)
+        let bodyColor = snake.palette.body;
+        let darkColor = snake.palette.dark;
+        let lightColor = snake.palette.light;
+
+        if (snake.type === 'STONE') {
+            bodyColor = '#64748b';
+            darkColor = '#334155';
+            lightColor = '#94a3b8';
+        } else if (snake.type === 'BOMB') {
+            bodyColor = '#dc2626';
+            darkColor = '#7f1d1d';
+            lightColor = '#fca5a5';
+        }
+
+        if (snake.flashRed > 0.1) {
+            bodyColor = '#ef4444';
+            darkColor = '#7f1d1d';
+            lightColor = '#fecaca';
+        }
+
+        ctx.save();
+        if (skin.alpha && snake.type !== 'STONE') {
+            ctx.globalAlpha = skin.alpha;
+        }
+        if ((skin.glow || isHinted || snake.unlockGlow > 0.1) && snake.type !== 'STONE') {
+            ctx.shadowColor = isHinted ? '#fbbf24' : (snake.unlockGlow > 0.1 ? '#34d399' : bodyColor);
+            ctx.shadowBlur = isHinted ? 18 : 12;
+        }
+
+        // Gövde zincirlerini çiz
+        for (const ch of chains) {
+            const pixelPts = ch.map(p => ({
+                x: this.padding + (p.x + 0.5) * this.cellSize,
+                y: this.padding + (p.y + 0.5) * this.cellSize
+            }));
+
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            ctx.beginPath();
+            ctx.moveTo(pixelPts[pixelPts.length - 1].x, pixelPts[pixelPts.length - 1].y);
+            for (let i = pixelPts.length - 2; i >= 0; i--) {
+                ctx.lineTo(pixelPts[i].x, pixelPts[i].y);
+            }
+            ctx.strokeStyle = darkColor;
+            ctx.lineWidth = thickness + 5;
+            ctx.stroke();
+
+            ctx.strokeStyle = isHinted ? '#fde047' : bodyColor;
+            ctx.lineWidth = thickness;
+            ctx.stroke();
+
+            ctx.strokeStyle = lightColor;
+            ctx.globalAlpha = (skin.alpha || 1) * 0.35;
+            ctx.lineWidth = thickness * 0.28;
+            ctx.stroke();
+            ctx.globalAlpha = skin.alpha && snake.type !== 'STONE' ? skin.alpha : 1;
+        }
+
+        // Baş(lar)ı ve özel rozetleri çiz
+        const firstChain = chains[0];
+        const lastChain = chains[chains.length - 1];
+        const headPixel = {
+            x: this.padding + (firstChain[0].x + 0.5) * this.cellSize,
+            y: this.padding + (firstChain[0].y + 0.5) * this.cellSize
+        };
+
+        // Çift başlı yılan hareket ederken aktif uç öne geçer
+        const primaryDir = (snake.animState === 'SLITHERING' && snake.activeCells && snake.activeCells[0].x !== snake.cells[0].x)
+            ? snake.tailDir
+            : snake.dir;
+
+        this.drawSnakeHead(ctx, headPixel, primaryDir, thickness, bodyColor, darkColor, snake.type);
+
+        // Çift başlıysa diğer uca da kafa çiz
+        if (snake.type === 'DOUBLE' && snake.animState === 'IDLE') {
+            const tailCell = lastChain[lastChain.length - 1];
+            const tailPixel = {
+                x: this.padding + (tailCell.x + 0.5) * this.cellSize,
+                y: this.padding + (tailCell.y + 0.5) * this.cellSize
+            };
+            this.drawSnakeHead(ctx, tailPixel, snake.tailDir, thickness, bodyColor, darkColor, 'DOUBLE');
+        }
+
+        // Gövde ortası özel rozetler (Kilit sayacı, Bomba sayacı, Bukalemun ikonu)
+        if (snake.animState === 'IDLE') {
+            const midCell = snake.cells[Math.floor(snake.cells.length / 2)];
+            const mx = this.padding + (midCell.x + 0.5) * this.cellSize;
+            const my = this.padding + (midCell.y + 0.5) * this.cellSize;
+
+            if (snake.type === 'LOCKED' && snake.lockCount > 0) {
+                this.drawBadge(ctx, mx, my, `🔒${snake.lockCount}`, '#1e293b', '#fbbf24');
+            } else if (snake.type === 'BOMB') {
+                const urgent = snake.bombCount <= 2 && Math.sin(time * 0.02) > 0;
+                this.drawBadge(ctx, mx, my, `💣${snake.bombCount}`, urgent ? '#fef08a' : '#450a0a', urgent ? '#dc2626' : '#ffffff');
+            } else if (snake.type === 'CHAMELEON') {
+                this.drawBadge(ctx, mx, my, '🔄', '#3b0764', '#f0abfc');
+            }
+        }
+
+        ctx.restore();
+    }
+
+    drawBadge(ctx, x, y, label, bgColor, textColor) {
+        ctx.save();
+        const r = Math.max(11, this.cellSize * 0.27);
+        ctx.fillStyle = bgColor;
+        ctx.strokeStyle = textColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = textColor;
+        ctx.font = `bold ${Math.round(r * 0.92)}px Fredoka`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x, y + 0.5);
+        ctx.restore();
+    }
+
+    drawSnakeHead(ctx, headPt, dir, thickness, mainColor, darkColor, snakeType) {
+        ctx.save();
+        ctx.translate(headPt.x, headPt.y);
+
+        let angle = 0;
+        if (dir === 'DOWN') angle = Math.PI / 2;
+        else if (dir === 'LEFT') angle = Math.PI;
+        else if (dir === 'UP') angle = -Math.PI / 2;
+        ctx.rotate(angle);
+
+        const headRadius = thickness * 0.55;
+
+        // Taş yılan değilse dil çiz
+        if (snakeType !== 'STONE') {
+            const tongueLen = headRadius * 0.6;
+            ctx.strokeStyle = '#fb7185';
+            ctx.lineWidth = Math.max(2, thickness * 0.08);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(headRadius * 0.85, 0);
+            ctx.lineTo(headRadius + tongueLen, 0);
+            ctx.lineTo(headRadius + tongueLen + 3.5, -3);
+            ctx.moveTo(headRadius + tongueLen, 0);
+            ctx.lineTo(headRadius + tongueLen + 3.5, 3);
+            ctx.stroke();
+        }
+
+        // Baş dairesi
+        ctx.fillStyle = mainColor;
+        ctx.strokeStyle = darkColor;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, headRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (snakeType === 'STONE') {
+            // Taş yılan kalkan/çarpı işareti
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 2.5;
+            const s = headRadius * 0.36;
+            ctx.beginPath();
+            ctx.moveTo(-s, -s);
+            ctx.lineTo(s, s);
+            ctx.moveTo(s, -s);
+            ctx.lineTo(-s, s);
+            ctx.stroke();
+        } else {
+            // Beyaz yön oku
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+            const arrowSize = headRadius * 0.42;
+            ctx.beginPath();
+            ctx.moveTo(headRadius * 0.56, 0);
+            ctx.lineTo(headRadius * 0.06, -arrowSize * 0.72);
+            ctx.lineTo(headRadius * 0.06, arrowSize * 0.72);
+            ctx.closePath();
+            ctx.fill();
+
+            // Gözler
+            const eyeOffsetX = -headRadius * 0.18;
+            const eyeOffsetY = headRadius * 0.44;
+            const eyeR = headRadius * 0.24;
+
+            [-1, 1].forEach(side => {
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(eyeOffsetX, side * eyeOffsetY, eyeR, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(eyeOffsetX + eyeR * 0.3, side * eyeOffsetY, eyeR * 0.52, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        ctx.restore();
+    }
+
+    drawFogLayer(ctx, time) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.003);
+        for (const key of this.fogCells) {
+            const [gx, gy] = key.split(',').map(Number);
+            const cx = this.padding + (gx + 0.5) * this.cellSize;
+            const cy = this.padding + (gy + 0.5) * this.cellSize;
+
+            ctx.save();
+            const grad = ctx.createRadialGradient(cx, cy, this.cellSize * 0.1, cx, cy, this.cellSize * 0.68);
+            grad.addColorStop(0, `rgba(148, 163, 184, ${0.88 + pulse * 0.06})`);
+            grad.addColorStop(0.75, 'rgba(71, 85, 105, 0.82)');
+            grad.addColorStop(1, 'rgba(30, 41, 59, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, this.cellSize * 0.68, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    roundRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + width - radius, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+        ctx.lineTo(x + width, y + height - radius);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        ctx.lineTo(x + radius, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+    }
+
+    loop(now) {
+        const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+        this.lastTime = now;
+
+        this.update(dt);
+        this.draw(now);
+
+        requestAnimationFrame((t) => this.loop(t));
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    window.game = new SnakeEscapeMasters();
+});
+</script>
+</body>
+</html>
